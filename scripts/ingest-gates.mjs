@@ -107,12 +107,24 @@ function buildStationGrid(statefulOnly = false) {
   return { cell, grid }
 }
 
+const STATE_FIXES = {
+  mh: 'Maharashtra',
+  'delhi nct': 'Delhi',
+  uttarahand: 'Uttarakhand',
+  uttarprdesh: 'Uttar Pradesh',
+}
+function canonicalState(raw) {
+  const value = String(raw || '').trim()
+  if (!value) return 'India'
+  return STATE_FIXES[value.toLowerCase()] || value
+}
+
 let statefulStationIndex = null
 function resolveState(nearest, lng, lat) {
-  if (stations[nearest.code]?.[5]) return stations[nearest.code][5]
+  if (stations[nearest.code]?.[5]) return canonicalState(stations[nearest.code][5])
   if (!statefulStationIndex) return 'India'
   const fallback = nearestStationFast(statefulStationIndex, lng, lat)
-  return (fallback && stations[fallback.code]?.[5]) || 'India'
+  return canonicalState(fallback && stations[fallback.code]?.[5])
 }
 
 function nearestStationFast(stationIndex, lng, lat) {

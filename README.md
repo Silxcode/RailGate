@@ -13,7 +13,7 @@ do the work in the browser.
   Tilakwadi-side crossings in Belagavi.
 - Search any city, station code or gate across India (8,000+ timetable stations).
 - Nationwide bundled gate index: **29,853 curated + OpenStreetMap crossings**
-  across **34 states/UTs**, mapped to stations and pre-mapped track legs. State
+  across **30 states/UTs**, mapped to stations and pre-mapped track legs. State
   bundles load on demand; browsers never call Overpass at runtime.
 - Timetable snapshot **20 December 2026**: 12,352 services and 8,411 stations.
 - Local user reports that take priority for 10 minutes, with local points/stats.

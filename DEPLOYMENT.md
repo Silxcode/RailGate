@@ -49,7 +49,7 @@ reports, custom gates and preferences stay in the visitor's browser, and
 
 `public/data/` ships the 20 December 2026 timetable snapshot (`services.bin`,
 `alignments.bin`, about 4.6 MB) plus the state-sharded national gate index under
-`public/data/gates/` (29,853 gates across 34 states/UTs, about 18 MB total; only
+`public/data/gates/` (29,853 gates across 30 states/UTs, about 18 MB total; only
 the selected state's shard is fetched at runtime). Browsers never call Overpass
 directly.
 

@@ -10,7 +10,7 @@ TrainRadar's public snapshot (20 December 2026):
 gates/manifest.json and gates/<state>.json are RailGate's generated nationwide
 gate index: curated gates plus OpenStreetMap railway=level_crossing nodes
 fetched at build time via Overpass, mapped to the nearest timetable station and
-pre-mapped track legs. There are 29,853 gates across 34 states/UTs. The browser
+pre-mapped track legs. There are 29,853 gates across 30 states/UTs. The browser
 loads the manifest and only the selected state's shard; it does not call
 Overpass at runtime.
 
