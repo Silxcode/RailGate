@@ -1,173 +1,176 @@
-import { supabase } from './supabase.js';
+import { getSupabase, isConfigured } from './supabase.js'
 
-const CrowdService = {
-    user: null, // Supabase user
-    delayReports: [], // Local storage for delay reports
-    userStats: {
-        totalReports: 0,
-        points: 0, // In future, fetch from 'profiles'
-        level: 1
-    },
+const REPORTS_KEY = 'railgate_gate_reports_v1'
+const DELAYS_KEY = 'railgate_delay_reports_v1'
+const STATS_KEY = 'railgate_device_stats_v1'
+const DEVICE_KEY = 'railgate_device_id_v1'
+const MAX_REPORTS = 250
+const REMOTE_TABLE = 'railgate_gate_reports'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-    async init() {
-        // Check for existing session or sign in anonymously
-        const { data: { session } } = await supabase.auth.getSession();
+function read(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
 
-        if (session) {
-            this.user = session.user;
-        } else {
-            console.log('Signing in anonymously...');
-            const { data, error } = await supabase.auth.signInAnonymously();
-            if (error) console.error('Auth error:', error);
-            else this.user = data.user;
-        }
+function write(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* private mode or storage full: keep in memory for this session */
+  }
+}
 
-        console.log('CrowdService active for user:', this.user?.id);
-    },
-
-    /**
-     * Submit a gate status report
-     */
-    async submitReport(gateId, gateName, status) {
-        if (!this.user) await this.init();
-
-        const report = {
-            gate_id: gateId, // UUID if crowdsourced, but might be string for OSM?
-            status: status,
-            user_id: this.user?.id
-        };
-
-        const isSupabaseGate = gateId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
-
-        if (isSupabaseGate) {
-            const { error } = await supabase.from('gate_reports').insert(report);
-            if (error) console.error('Error submitting report:', error);
-            else console.log(`Report saved to DB for ${gateName}`);
-
-            // Verify recent predictions for ML accuracy tracking
-            if (typeof StatusPredictor !== 'undefined' && StatusPredictor.verifyPrediction) {
-                StatusPredictor.verifyPrediction(gateId, status, this.user?.id);
-            }
-        } else {
-            console.log(`(Mock) Report for OSM gate ${gateName} saved locally`);
-        }
-
-        // Gamification
-        this.updateUserStats(10);
-        await this.syncUserStatsToDb();
-        this.showThankYouNotification(gateName, status);
-
-        return report;
-    },
-
-    /**
-     * Submit a new gate location
-     */
-    async submitNewGate(lat, lng, name, stationCode) {
-        if (!this.user) await this.init();
-
-        const newGate = {
-            name: name,
-            lat: lat,
-            lng: lng,
-            station_code: stationCode,
-            created_by: this.user?.id,
-            status: 'pending'
-        };
-
-        const { data, error } = await supabase
-            .from('gates')
-            .insert(newGate)
-            .select()
-            .single();
-
-        if (error) {
-            console.error('Error submitting gate:', error);
-            alert('Failed to submit gate. Please try again.');
-            return null;
-        }
-
-        this.updateUserStats(50);
-        console.log(`Gate submitted to DB: ${name}`);
-        this.showThankYouNotification(name, 'submitted');
-
-        return data; // Returns the full object with ID
-    },
-
-    updateUserStats(points) {
-        this.userStats.points += points;
-        const pointsEl = document.getElementById('user-points');
-        if (pointsEl) pointsEl.textContent = this.userStats.points;
-    },
-
-    showThankYouNotification(name, action) {
-        const msg = action === 'submitted'
-            ? `Thanks! ${name} submitted for review.`
-            : `Thanks! Report for ${name} recorded.`;
-
-        // Simple toast
-        const toast = document.createElement('div');
-        toast.className = 'fixed bottom-4 right-4 bg-gray-800 text-white px-6 py-3 rounded shadow-lg z-50 animate-bounce';
-        toast.textContent = msg;
-        document.body.appendChild(toast);
-        setTimeout(() => toast.remove(), 3000);
-    },
-
-    getUserStats() {
-        return this.userStats;
-    },
-
-    // Legacy/Stub methods
-    submitClosureDuration() { /* ... */ },
-    getRecentReports() { return []; },
-
-    /**
-     * Submit a train delay report (Quick-select UX)
-     */
-    async submitDelayReport(report) {
-        if (!this.user) await this.init();
-
-        const delayData = {
-            gate_id: report.gateId,
-            station_code: report.stationCode,
-            delay_bucket: report.delayBucket,
-            train_number: report.trainNumber,
-            reported_by: this.user?.id
-        };
-
-        const { error } = await supabase
-            .from('train_delays')
-            .insert(delayData);
-
-        if (error) {
-            console.error('Error submitting delay:', error);
-        } else {
-            console.log('✅ Delay report saved to DB');
-        }
-
-        // Update user stats
-        this.updateUserStats(20);
-        await this.syncUserStatsToDb();
-        this.showThankYouNotification('Delay Report', 'submitted');
-    },
-
-    /**
-     * Sync user stats to database
-     */
-    async syncUserStatsToDb() {
-        if (!this.user) return;
-
-        const { error } = await supabase
-            .from('user_profiles')
-            .upsert({
-                user_id: this.user.id,
-                points: this.userStats.points,
-                level: this.userStats.level,
-                total_reports: this.userStats.totalReports
-            });
-
-        if (error) console.warn('Failed to sync user stats:', error);
+function deviceId() {
+  let id = null
+  try {
+    id = localStorage.getItem(DEVICE_KEY)
+    if (!id) {
+      id = globalThis.crypto?.randomUUID?.() || 'device_' + Date.now().toString(36)
+      localStorage.setItem(DEVICE_KEY, id)
     }
-};
+  } catch {
+    id ||= 'device_memory'
+  }
+  return id
+}
 
-window.CrowdService = CrowdService;
+export const CrowdService = {
+  reports: [],
+  delayReports: [],
+  user: null,
+  userStats: { totalReports: 0, points: 0, level: 1 },
+
+  async init() {
+    this.user = { id: deviceId() }
+    this.reports = read(REPORTS_KEY, [])
+    this.delayReports = read(DELAYS_KEY, [])
+    this.userStats = read(STATS_KEY, { totalReports: 0, points: 0, level: 1 })
+
+    // Optional cross-device reports when Supabase is configured.
+    if (isConfigured) {
+      try {
+        const client = await getSupabase()
+        if (!client) return this
+        const since = new Date(Date.now() - 30 * 60 * 1000).toISOString()
+        const { data } = await client
+          .from(REMOTE_TABLE)
+          .select('id,gate_id,status,created_at')
+          .gte('created_at', since)
+          .order('created_at', { ascending: false })
+          .limit(300)
+        if (Array.isArray(data)) {
+          const known = new Set(this.reports.map((r) => r.id))
+          for (const row of data) {
+            if (!known.has(row.id)) {
+              this.reports.push({
+                id: row.id,
+                gateId: row.gate_id,
+                status: row.status,
+                timestamp: row.created_at,
+              })
+            }
+          }
+          this.reports.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+        }
+      } catch {
+        /* local mode still works */
+      }
+    }
+    return this
+  },
+
+  submitReport(gateId, gateName, status) {
+    const report = {
+      id: globalThis.crypto?.randomUUID?.() || 'r_' + Date.now().toString(36),
+      gateId,
+      gateName,
+      status,
+      userId: this.user?.id,
+      timestamp: new Date().toISOString(),
+    }
+    this.reports.unshift(report)
+    this.reports = this.reports.slice(0, MAX_REPORTS)
+    write(REPORTS_KEY, this.reports)
+
+    if (isConfigured) void this._pushReport(report)
+
+    this.userStats.totalReports += 1
+    this.userStats.points += 10
+    this.userStats.level = Math.max(1, Math.floor(this.userStats.points / 100) + 1)
+    write(STATS_KEY, this.userStats)
+    return report
+  },
+
+  async submitDelayReport({ gateId, stationCode, delayBucket, trainNumber }) {
+    const report = {
+      id: 'd_' + Date.now().toString(36),
+      gateId,
+      stationCode,
+      delayBucket,
+      trainNumber: trainNumber || null,
+      timestamp: new Date().toISOString(),
+    }
+    this.delayReports.unshift(report)
+    this.delayReports = this.delayReports.slice(0, MAX_REPORTS)
+    write(DELAYS_KEY, this.delayReports)
+    this.userStats.totalReports += 1
+    this.userStats.points += 20
+    this.userStats.level = Math.max(1, Math.floor(this.userStats.points / 100) + 1)
+    write(STATS_KEY, this.userStats)
+
+    if (isConfigured && UUID.test(gateId)) {
+      void this._pushDelay({ gate_id: gateId, station_code: stationCode, delay_bucket: delayBucket, train_number: trainNumber || null })
+    }
+    return report
+  },
+
+  async _pushReport(report) {
+    try {
+      const client = await getSupabase()
+      if (!client) return
+      const { error } = await client.from(REMOTE_TABLE).insert({
+        gate_id: report.gateId,
+        status: report.status,
+        device_id: this.user?.id || null,
+      })
+      if (error) console.debug('RailGate report sync skipped:', error.message)
+    } catch {
+      /* local report remains saved */
+    }
+  },
+
+  async _pushDelay(row) {
+    try {
+      const client = await getSupabase()
+      if (!client) return
+      const { error } = await client.from('train_delays').insert(row)
+      if (error) console.debug('RailGate delay sync skipped:', error.message)
+    } catch {
+      /* local report remains saved */
+    }
+  },
+
+  reportsForGate(gateId, now = Date.now(), windowMinutes = 10) {
+    return this.reports.filter(
+      (r) =>
+        r.gateId === gateId &&
+        now - new Date(r.timestamp).getTime() < windowMinutes * 60 * 1000 &&
+        now - new Date(r.timestamp).getTime() >= -60_000,
+    )
+  },
+
+  getRecentReports(gateId) {
+    return gateId ? this.reportsForGate(gateId, Date.now(), 60) : this.reports.slice(0, 10)
+  },
+
+  getUserStats() {
+    return this.userStats
+  },
+}
+
+if (typeof window !== 'undefined') window.CrowdService = CrowdService

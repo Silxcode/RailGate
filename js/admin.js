@@ -1,5 +1,7 @@
 
-import { supabase } from './services/supabase.js';
+import { getSupabase, isConfigured } from './services/supabase.js';
+
+let db = null;
 
 // DOM Elements
 const authCheck = document.getElementById('auth-check');
@@ -18,8 +20,14 @@ const statUsers = document.getElementById('stat-users');
 
 // Initialization
 async function init() {
+    if (!isConfigured) {
+        authCheck.innerHTML = '<p style="max-width:360px;padding:24px;text-align:center;color:#cbd5e1;font:14px/1.6 system-ui">Admin requires optional Supabase settings (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY). RailGate itself runs without them.</p>';
+        return;
+    }
+    db = await getSupabase();
+    if (!db) return;
     // Check current session
-    const { data: { session } } = await supabase.auth.getSession();
+    const { data: { session } } = await db.auth.getSession();
 
     if (session) {
         showDashboard(session.user);
@@ -28,7 +36,7 @@ async function init() {
     }
 
     // Listen for auth changes
-    supabase.auth.onAuthStateChange((_event, session) => {
+    db.auth.onAuthStateChange((_event, session) => {
         if (session) {
             showDashboard(session.user);
         } else {
@@ -65,7 +73,7 @@ loginForm.addEventListener('submit', async (e) => {
 
     loginError.classList.add('hidden');
 
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await db.auth.signInWithPassword({
         email,
         password
     });
@@ -78,7 +86,7 @@ loginForm.addEventListener('submit', async (e) => {
 
 // Handle Logout
 logoutBtn.addEventListener('click', async () => {
-    await supabase.auth.signOut();
+    await db.auth.signOut();
 });
 
 // Refresh Data
@@ -94,7 +102,18 @@ async function importStations() {
     console.log('Fetching stations.json...');
     try {
         const response = await fetch('/data/stations.json');
-        const stations = await response.json();
+        const source = await response.json();
+        const stations = (source.features || [])
+            .filter((f) => f.geometry?.coordinates && f.properties?.code)
+            .map((f) => ({
+                code: f.properties.code,
+                name: f.properties.name,
+                city: f.properties.address || f.properties.state || '',
+                state: f.properties.state,
+                zone: f.properties.zone,
+                lat: f.geometry.coordinates[1],
+                lng: f.geometry.coordinates[0],
+            }));
 
         console.log(`Loaded ${stations.length} stations. Starting import...`);
 
@@ -114,7 +133,7 @@ async function importStations() {
                 lng: s.lng
             }));
 
-            const { error } = await supabase
+            const { error } = await db
                 .from('stations')
                 .upsert(chunk, { ignoreDuplicates: true });
 
@@ -153,23 +172,26 @@ if (headerParams) {
     headerParams.appendChild(importBtn);
 }
 
+const importBtn = document.getElementById('import-btn');
+if (importBtn) importBtn.addEventListener('click', importStations);
+
 // Load Statistics
 async function loadStats() {
     // Pending Gates
-    const { count: pendingCount } = await supabase
+    const { count: pendingCount } = await db
         .from('gates')
         .select('*', { count: 'exact', head: true })
         .eq('status', 'pending');
     statPending.textContent = pendingCount || 0;
 
     // Total Stations
-    const { count: stationsCount } = await supabase
+    const { count: stationsCount } = await db
         .from('stations')
         .select('*', { count: 'exact', head: true });
     statStations.textContent = stationsCount || 0;
 
     // Total Users (Profiles)
-    const { count: usersCount } = await supabase
+    const { count: usersCount } = await db
         .from('profiles')
         .select('*', { count: 'exact', head: true });
     statUsers.textContent = usersCount || 0;
@@ -179,7 +201,7 @@ async function loadStats() {
 async function loadPendingGates() {
     gatesList.innerHTML = '<div class="p-12 text-center text-slate-400 font-medium"><div class="spinner border-slate-400 border-t-white"></div></div>';
 
-    const { data: gates, error } = await supabase
+    const { data: gates, error } = await db
         .from('gates')
         .select('*, stations(name, city)')
         .eq('status', 'pending')
@@ -238,7 +260,7 @@ async function loadPendingGates() {
 window.approveGate = async (id) => {
     if (!confirm('Approve this gate?')) return;
 
-    const { error } = await supabase
+    const { error } = await db
         .from('gates')
         .update({ status: 'approved' })
         .eq('id', id);
@@ -254,7 +276,7 @@ window.approveGate = async (id) => {
 window.rejectGate = async (id) => {
     if (!confirm('Reject (delete) this gate?')) return;
 
-    const { error } = await supabase
+    const { error } = await db
         .from('gates')
         .update({ status: 'rejected' }) // Or .delete() if you prefer hard delete
         .eq('id', id);

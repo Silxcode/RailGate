@@ -1,11 +1,22 @@
+const url = import.meta.env.VITE_SUPABASE_URL
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-import { createClient } from '@supabase/supabase-js';
+export const isConfigured = Boolean(url && key && /^https?:\/\//.test(url))
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+let clientPromise = null
 
-if (!supabaseUrl || !supabaseAnonKey) {
-    console.warn('⚠️ Supabase credentials missing! Check your .env file.');
+// Supabase is optional. Load its client only when configured so the local-first
+// app does not pay for the SDK on first paint.
+export function getSupabase() {
+  if (!isConfigured) return Promise.resolve(null)
+  if (!clientPromise) {
+    clientPromise = import('@supabase/supabase-js').then(({ createClient }) =>
+      createClient(url, key),
+    )
+  }
+  return clientPromise
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+if (!isConfigured && typeof console !== 'undefined') {
+  console.info('RailGate: running in local-first mode (Supabase not configured).')
+}

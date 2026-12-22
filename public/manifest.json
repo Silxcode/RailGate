@@ -1,0 +1,17 @@
+{
+  "name": "RailGate · Know before you cross",
+  "short_name": "RailGate",
+  "description": "Railway gate status and upcoming trains at level crossings across India.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f1e7",
+  "theme_color": "#f6f1e7",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

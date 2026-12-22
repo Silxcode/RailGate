@@ -1,179 +1,209 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en-IN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>RailGate · Know before you cross</title>
+    <meta
+      name="description"
+      content="Check railway gate status and upcoming trains at level crossings across India. Local reports and timetable-based estimates."
+    />
+    <meta name="theme-color" content="#f6f1e7" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <div id="map" class="map" aria-label="Map of railway gates"></div>
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>RailGate | India Railway Gate Status</title>
-    <meta name="description"
-        content="Check live railway gate status across India. Crowdsourced and schedule-based predictions.">
-
-    <!-- PWA meta tags -->
-    <meta name="theme-color" content="#2c3e50">
-    <link rel="manifest" href="manifest.json">
-
-    <!-- Styles -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" href="css/styles.css">
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-</head>
-
-<body>
-    <!-- App Header -->
-    <!-- App Header -->
-    <header
-        class="fixed top-0 w-full z-50 px-4 py-3 flex items-center justify-between transition-all duration-300 pointer-events-none"
-        id="main-header">
-        <button id="back-btn"
-            class="pointer-events-auto p-2 rounded-xl glass-btn text-white hover:text-white transition-all hidden backdrop-blur-md">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M19 12H5M12 19l-7-7 7-7" />
+      <header class="topbar">
+        <button id="brand-btn" class="brand" title="RailGate home" aria-label="RailGate home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="34" height="34">
+              <rect x="4" y="5" width="28" height="26" rx="6" fill="#18242d" />
+              <path
+                d="M9 11.5h18M9 17h18M9 22.5h18"
+                stroke="#fffdf8"
+                stroke-width="2.2"
+                stroke-linecap="round"
+              />
+              <path
+                d="M12 28.5 24 7.5"
+                stroke="#e06a35"
+                stroke-width="5"
+                stroke-linecap="round"
+              />
             </svg>
+          </span>
+          <span class="brand-copy">
+            <strong>RailGate</strong>
+            <small>Know before you cross</small>
+          </span>
         </button>
-        <h1 id="app-title"
-            class="flex-1 text-center font-bold text-lg text-white tracking-wider drop-shadow-md pointer-events-auto">
-            RailGate India</h1>
-        <button id="add-gate-btn"
-            class="pointer-events-auto p-2 rounded-xl bg-gradient-to-r from-pink-500 to-violet-600 text-white shadow-lg shadow-pink-500/30 hover:shadow-pink-500/50 transition-all transform active:scale-95 hidden">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 5v14M5 12h14" />
+
+        <div class="topbar-right">
+          <div class="clock-chip" title="Current time in India">
+            <i class="live-dot"></i>
+            <strong id="clock-time">--:--</strong>
+            <span>IST</span>
+          </div>
+          <button id="near-me-btn" class="map-btn" title="Find gates near me">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+              <circle cx="12" cy="12" r="7"></circle>
             </svg>
+            <span>Near me</span>
+          </button>
+          <button id="theme-btn" class="map-btn icon-btn" title="Switch theme" aria-label="Switch theme">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <aside class="panel" id="panel" aria-label="RailGate">
+        <button class="sheet-handle" id="sheet-handle" aria-label="Expand or collapse panel">
+          <i></i>
         </button>
-    </header>
 
-
-    <!-- City Search Screen -->
-    <!-- City Search Screen -->
-    <div id="city-search-screen" class="screen pt-24 px-4 min-h-screen flex flex-col justify-center pb-20">
-        <div class="max-w-md mx-auto w-full">
-            <div class="text-center mb-10">
-                <h2 class="text-3xl font-bold text-white mb-2 drop-shadow-lg">Find Your City</h2>
-                <p class="text-slate-300 text-sm font-medium">Search for live railway gate status</p>
+        <div class="panel-scroll" id="panel-scroll">
+          <section id="view-home" class="view">
+            <div class="hero">
+              <p class="eyebrow">Indian Railways · Level crossings</p>
+              <h1>Know before<br />you cross.</h1>
+              <p class="lead">
+                Gate reports and timetable-based crossing estimates, built for the way you
+                actually wait at a railway gate.
+              </p>
             </div>
 
-            <div class="relative mb-10">
-                <input type="text" id="city-search-input"
-                    class="input-glass w-full px-5 py-5 rounded-2xl pl-12 text-lg shadow-2xl backdrop-blur-md"
-                    placeholder="Search city (e.g., Mumbai, Delhi)" autocomplete="off">
-                <svg class="absolute left-4 top-5.5 text-slate-400" width="24" height="24" viewBox="0 0 24 24"
-                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            <div class="search-wrap">
+              <div class="search-box">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.35-4.35"></path>
                 </svg>
+                <input
+                  id="search-input"
+                  type="search"
+                  placeholder="Search station, city or gate"
+                  autocomplete="off"
+                  aria-label="Search station, city or gate"
+                />
+                <button id="search-clear" class="clear-btn hidden" aria-label="Clear search">×</button>
+              </div>
+              <div id="search-results" class="search-results hidden"></div>
             </div>
 
-            <div id="city-results" class="space-y-3"></div>
+            <div class="quick-row" id="quick-row" aria-label="Quick places"></div>
 
-            <div class="mt-8">
-                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Popular Cities</h3>
-                <div id="popular-cities" class="grid grid-cols-2 gap-3"></div>
+            <div class="section-head">
+              <div>
+                <p class="eyebrow" id="gates-eyebrow">Belagavi · Pilot</p>
+                <h2 id="gates-title">Belagavi gates</h2>
+              </div>
+              <button class="text-btn" id="locate-link">Use my location</button>
             </div>
-        </div>
-    </div>
 
-    <!-- Station Selection Screen -->
-    <!-- Station Selection Screen -->
-    <div id="station-screen" class="screen hidden pt-24 px-4 min-h-screen">
-        <div class="max-w-md mx-auto">
-            <h2 id="station-city-name"
-                class="text-xl font-bold text-white mb-6 sticky top-24 py-2 z-10 backdrop-blur-sm rounded-lg px-2 -mx-2 bg-black/5">
-                Stations</h2>
-            <div id="station-list" class="space-y-3 pb-20"></div>
-        </div>
-    </div>
+            <div id="station-meta" class="station-meta"></div>
+            <div id="gate-list" class="gate-list"></div>
 
-    <!-- Gates Screen (Map + List) -->
-    <!-- Gates Screen (Map + List) -->
-    <div id="gates-screen" class="screen hidden relative h-screen w-full overflow-hidden">
-        <div id="map" class="absolute inset-0 z-0"></div>
-
-        <div class="absolute bottom-0 left-0 right-0 z-20">
-            <div class="bg-white/90 backdrop-blur-xl rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.2)] transition-transform duration-300 max-h-[85vh] flex flex-col border-t border-slate-200/50"
-                id="bottom-sheet">
-                <!-- Handle -->
-                <div
-                    class="w-12 h-1.5 bg-slate-300 rounded-full mx-auto mt-3 mb-1 cursor-grab active:cursor-grabbing hover:bg-slate-400 transition-colors">
-                </div>
-
-                <!-- Gate List View -->
-                <div id="gate-list-view" class="p-5 flex flex-col h-full overflow-hidden">
-                    <div class="flex justify-between items-baseline mb-4 shrink-0">
-                        <h2 class="text-lg font-bold text-slate-900 drop-shadow-sm">Nearby Gates</h2>
-                        <span id="gate-count" class="text-sm font-medium text-slate-500">Finding...</span>
-                    </div>
-                    <div id="gate-list" class="space-y-3 overflow-y-auto pb-8 custom-scrollbar"></div>
-                </div>
-
-                <!-- Gate Detail View -->
-                <div id="gate-detail-view" class="hidden p-5 h-full overflow-y-auto">
-                    <button id="back-to-list"
-                        class="text-indigo-600 font-bold text-sm mb-4 flex items-center gap-1 hover:text-indigo-800 hover:underline transition-colors">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M19 12H5M12 19l-7-7 7-7" />
-                        </svg>
-                        Back to List
-                    </button>
-                    <div id="gate-details"></div>
-                </div>
+            <div class="actions-row">
+              <button class="secondary-btn" id="add-gate-btn">
+                <span aria-hidden="true">+</span> Add a gate
+              </button>
+              <button class="secondary-btn" id="switch-station-btn">
+                Change station
+              </button>
             </div>
+
+            <details class="method-card">
+              <summary>How RailGate estimates gate status</summary>
+              <div class="method-body">
+                <p>
+                  RailGate combines the published timetable with typical running times, then
+                  estimates which trains reach the nearest mapped point on the track in the next
+                  three hours. A gate is marked <strong>Closed</strong> around a train's estimated
+                  crossing time, <strong>Closing soon</strong> in the minutes before it, and
+                  <strong>Open</strong> otherwise.
+                </p>
+                <p>
+                  Fresh reports from you and other users this device has seen take priority for
+                  10 minutes. Reports are stored locally in this browser.
+                </p>
+                <p class="fine">
+                  Estimates are for planning, not a replacement for the railway warning signal,
+                  gate keeper or station announcement. Always stop behind the barrier.
+                </p>
+              </div>
+            </details>
+
+            <footer class="panel-footer">
+              <span>Schedule snapshot <b id="snapshot-date">20 Dec 2026</b></span>
+              <span>Trains: pjay-in (CC BY 4.0) · Tracks &amp; maps: © OpenStreetMap contributors</span>
+            </footer>
+          </section>
+
+          <section id="view-detail" class="view hidden" aria-live="polite">
+            <button id="back-btn" class="back-btn">
+              <span aria-hidden="true">←</span> All gates
+            </button>
+            <div id="gate-detail"></div>
+          </section>
         </div>
+      </aside>
+
+      <div id="legend" class="legend surface" aria-label="Gate status legend">
+        <span><i class="dot open"></i>Open</span>
+        <span><i class="dot warning"></i>Closing soon</span>
+        <span><i class="dot closed"></i>Closed</span>
+        <span><i class="dot unknown"></i>Unknown</span>
+      </div>
+
+      <div id="loading" class="loading-screen">
+        <div class="loading-card">
+          <span class="brand-mark large" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="58" height="58">
+              <rect x="4" y="5" width="28" height="26" rx="6" fill="#18242d" />
+              <path d="M9 11.5h18M9 17h18M9 22.5h18" stroke="#fffdf8" stroke-width="2.2" stroke-linecap="round" />
+              <path d="M12 28.5 24 7.5" stroke="#e06a35" stroke-width="5" stroke-linecap="round" />
+            </svg>
+          </span>
+          <p class="eyebrow">RailGate</p>
+          <h1>Preparing the rail network</h1>
+          <p id="loading-text">Loading railway data…</p>
+          <div class="progress"><i id="loading-bar"></i></div>
+          <button id="retry-load" class="primary-btn hidden">Retry</button>
+        </div>
+      </div>
+
+      <div id="add-gate-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="add-gate-title">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h3 id="add-gate-title">Add a railway gate</h3>
+            <button id="close-add-gate" class="clear-btn" aria-label="Close">×</button>
+          </div>
+          <p class="modal-copy">
+            Pan or zoom the map to put the centre on the gate, give it a name, and save it on this
+            device.
+          </p>
+          <label class="field-label" for="new-gate-name">Gate name</label>
+          <input id="new-gate-name" class="text-input" placeholder="E.g. First Gate, Tilakwadi" maxlength="70" />
+          <p class="coord-note">Map centre: <b id="new-gate-coords">—</b></p>
+          <div class="modal-actions">
+            <button id="cancel-add-gate" class="secondary-btn">Cancel</button>
+            <button id="confirm-add-gate" class="primary-btn">Save gate</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </div>
 
-    <!-- Add Gate Modal -->
-    <!-- Add Gate Modal -->
-    <div id="add-gate-modal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md hidden opacity-0 transition-opacity duration-200">
-        <div class="glass-panel rounded-2xl p-6 w-full max-w-sm transform transition-all scale-95 duration-200"
-            id="add-gate-content">
-            <h3 class="text-xl font-bold text-white mb-4">Add New Gate</h3>
-            <input type="text" id="new-gate-name" placeholder="Gate name (e.g. LC-45)"
-                class="input-glass w-full px-4 py-3 rounded-xl mb-6">
-            <div class="flex gap-3">
-                <button id="cancel-add-gate"
-                    class="flex-1 py-3 rounded-xl glass-btn text-slate-200 font-semibold hover:bg-white/10 transition-colors">Cancel</button>
-                <button id="confirm-add-gate"
-                    class="flex-1 py-3 rounded-xl bg-gradient-to-r from-pink-500 to-violet-600 text-white font-bold shadow-lg shadow-pink-500/30 hover:shadow-pink-500/50 transition-colors">Submit</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Toast Overlay -->
-    <!-- Toast Overlay -->
-    <div id="voice-overlay"
-        class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-slate-900/90 backdrop-blur-md text-white px-8 py-6 rounded-2xl text-center shadow-2xl z-[100] hidden flex flex-col items-center">
-        <div class="flex gap-1 h-6 items-end mb-4 justify-center">
-            <div class="w-1 bg-primary h-3 animate-[dance_1s_ease-in-out_infinite]"></div>
-            <div class="w-1 bg-primary h-6 animate-[dance_1.2s_ease-in-out_infinite]"></div>
-            <div class="w-1 bg-primary h-4 animate-[dance_0.8s_ease-in-out_infinite]"></div>
-        </div>
-        <p id="voice-text" class="font-medium text-lg"></p>
-    </div>
-
-    <!-- Scripts -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="module" src="js/config.js"></script>
-    <script type="module" src="js/services/cacheService.js"></script>
-    <script type="module" src="js/services/offlineService.js"></script>
-    <script type="module" src="js/services/mapService.js"></script>
-    <script type="module" src="js/services/gateService.js"></script>
-    <script type="module" src="js/data/railwayZones.js"></script>
-    <script type="module" src="js/services/stationZoneMapper.js"></script>
-    <script type="module" src="js/services/gpsUtils.js"></script>
-    <script type="module" src="js/services/ntesService.js"></script>
-    <script type="module" src="js/services/zoneScraper.js"></script>
-    <script type="module" src="js/services/trainService.js"></script>
-    <script type="module" src="js/services/statusPredictor.js"></script>
-    <script type="module" src="js/services/voiceService.js"></script>
-    <script type="module" src="js/services/crowdService.js"></script>
-    <script type="module" src="js/services/stationService.js"></script>
-    <script type="module" src="js/app.js"></script>
-</body>
-
+    <script type="module" src="/js/app.js"></script>
+  </body>
 </html>

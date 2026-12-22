@@ -1,163 +1,62 @@
-# RailGate - Deployment Guide
+# RailGate deployment
 
-## 🚀 Quick Deploy to Vercel
+RailGate is a static Vite app. No backend, API key or database is required.
 
-### 1. Prerequisites
-```bash
-- GitHub account
-- Vercel account (free tier)
-- Rail Radar API key
-```
+## Build locally
 
-### 2. Push to GitHub
-```bash
-git init
-git add .
-git commit -m "Initial commit - RailGate Pan-India"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/railgate.git
-git push -u origin main
-```
+Use Node 24 (see `.nvmrc`):
 
-### 3. Deploy on Vercel
-1. Go to https://vercel.com/new
-2. Import your GitHub repository
-3. Add Environment Variable:
-   - **Key**: `VITE_RAILRADAR_API_KEY`
-   - **Value**: Your Rail Radar API key
-4. Click **Deploy**
-
-### 4. Production URL
-```
-https://railgate.vercel.app (or your custom domain)
-```
-
----
-
-## 🔧 Alternative: Deploy to Netlify
-
-### Option A: Git-based
-1. Go to https://app.netlify.com/start
-2. Connect GitHub repo
-3. Build settings:
-   - **Build command**: `npm run build`
-   - **Publish directory**: `dist`
-4. Environment variables → Add `VITE_RAILRADAR_API_KEY`
-5. Deploy!
-
-### Option B: Drag & Drop
-```bash
+```sh
+npm ci
+npm test
 npm run build
-# Drag the 'dist' folder to Netlify
-```
-
----
-
-## 📦 Build for Production
-
-```bash
-# Install dependencies
-npm install
-
-# Build
-npm run build
-
-# Preview production build
 npm run preview
 ```
 
-**Output**: `dist/` folder ready to deploy
+The production output is `dist/`.
 
----
-
-## 🌍 Custom Domain Setup
-
-### Vercel
-1. Go to Project Settings → Domains
-2. Add your domain (e.g., railgate.com)
-3. Update DNS records as shown
+## Free static hosting
 
 ### Netlify
-1. Domain settings → Add custom domain
-2. Configure DNS (Netlify DNS or external)
+1. Import `github.com/Silxcode/RailGate`.
+2. `netlify.toml` sets `npm run build`, publish `dist`, Node 24.
+3. Deploy. `public/_headers` supplies security and cache headers.
 
----
+### Vercel
+1. Import the repository.
+2. `vercel.json` sets build, output and headers; `.nvmrc` pins Node 24.
+3. Deploy.
 
-## 🔐 Environment Variables
+### Cloudflare Pages / other static hosts
+Build command `npm run build`, output directory `dist`, Node 24. No environment
+variables are needed.
 
-**Required:**
-- `VITE_RAILRADAR_API_KEY` - Your Rail Radar API key
+## Optional Supabase sync
 
-**Optional:**
-- `VITE_ANALYTICS_ID` - Google Analytics (if added)
+Copy `.env.example` to `.env.local` and set:
 
----
-
-## 📊 Post-Deployment Checklist
-
-- [ ] Test city search (Mumbai, Delhi, Bangalore)
-- [ ] Test station selection
-- [ ] Verify gates load from OSM
-- [ ] Check mobile responsiveness
-- [ ] Test crowdsource voting (3 users)
-- [ ] Verify Rail Radar delays work
-- [ ] Monitor API usage (should be <1000/month)
-- [ ] Setup error tracking (Sentry optional)
-
----
-
-## 🔄 Continuous Deployment
-
-Both Vercel and Netlify auto-deploy on git push to main branch.
-
-**To update:**
-```bash
-git add .
-git commit -m "Update: feature description"
-git push
+```
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your-public-anon-key
 ```
 
-**Live in ~2 minutes!** ✨
+Apply `supabase_schema_railgate_reports.sql` to that project for cross-device
+community reports. Without these settings RailGate runs in local-first mode:
+reports, custom gates and preferences stay in the visitor's browser, and
+`/admin.html` shows a setup notice instead of failing.
 
----
+## Data
 
-## 🐛 Troubleshooting
+`public/data/` ships the 20 December 2026 timetable snapshot (`services.bin`,
+`alignments.bin`, about 4.6 MB) plus the state-sharded national gate index under
+`public/data/gates/` (29,853 gates across 34 states/UTs, about 18 MB total; only
+the selected state's shard is fetched at runtime). Browsers never call Overpass
+directly.
 
-**Build fails:**
-- Check `package.json` dependencies
-- Verify Node version (16+)
+Refresh cadence: run `npm run data:refresh`, then
+`npm run gates:ingest -- --refresh`, then `npm test && npm run build`. The
+`refresh-data.yml` GitHub workflow does this monthly and commits changed data.
+See [NOTICE.md](NOTICE.md) and `public/data/README.txt` for attribution and terms.
 
-**API key not working:**
-- Ensure env variable name is exact: `VITE_RAILRADAR_API_KEY`
-- Check Vercel/Netlify environment settings
-
-**No gates showing:**
-- Check browser console for errors
-- Verify OSM API is accessible
-- Clear cache and hard reload
-
----
-
-## 📈 Monitoring
-
-**Free Tools:**
-- **Vercel Analytics** - Built-in traffic stats
-- **Google Analytics** - User behavior
-- **Sentry** - Error tracking (optional)
-
----
-
-## 💾 Backup Strategy
-
-**localStorage Data:**
-- User stats
-- Gate reports
-- Delay submissions
-
-**Recommendation**: Add backend (Firebase/Supabase) for data persistence.
-
----
-
-**Time to Deploy**: ~5 minutes  
-**Monthly Cost**: $0 (free tier)  
-**Estimated Users**: 1,000-5,000/month (free tier limits)
+Gate status is an estimate from scheduled train passages and local reports, not
+an official railway signal or guaranteed live gate status.

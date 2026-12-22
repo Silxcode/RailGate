@@ -1,0 +1,70 @@
+// Verified pilot gates and fallback data used when live map providers are
+// unavailable. Coordinates use longitude/latitude only where stated.
+export const CURATED_GATES = [
+  {
+    id: 'bgm-first',
+    name: 'Belagavi First Gate',
+    aliases: ['First Railway Gate', '1st Railway Gate', 'Tilakwadi First Gate'],
+    lat: 15.8373412,
+    lng: 74.5013487,
+    stationCode: 'BGM',
+    locality: 'Tilakwadi · Khanapur / Londa line',
+    source: 'curated',
+  },
+  {
+    id: 'bgm-second',
+    name: 'Belagavi Second Gate',
+    aliases: ['Second Railway Gate', '2nd Railway Gate'],
+    lat: 15.8325035,
+    lng: 74.5005493,
+    stationCode: 'BGM',
+    locality: 'Tilakwadi · south of First Gate',
+    source: 'curated',
+  },
+  {
+    id: 'bgm-third',
+    name: 'Belagavi Third Gate',
+    aliases: ['Third Railway Gate', '3rd Railway Gate'],
+    lat: 15.8277077,
+    lng: 74.4996293,
+    stationCode: 'BGM',
+    locality: 'Tilakwadi · south of Second Gate',
+    source: 'curated',
+  },
+  {
+    id: 'ubl-gokul',
+    name: 'Gokul Road Crossing',
+    lat: 15.3647,
+    lng: 75.1239,
+    stationCode: 'UBL',
+    locality: 'Hubballi',
+    source: 'curated',
+  },
+  {
+    id: 'ubl-unkal',
+    name: 'Unkal Lake Gate',
+    lat: 15.3523,
+    lng: 75.1402,
+    stationCode: 'UBL',
+    locality: 'Hubballi',
+    source: 'curated',
+  },
+  {
+    id: 'sur-hotgi',
+    name: 'Hotgi Road Gate',
+    lat: 17.6712,
+    lng: 75.9123,
+    stationCode: 'SUR',
+    locality: 'Solapur',
+    source: 'curated',
+  },
+]
+
+export const POPULAR_PLACES = [
+  { label: 'Belagavi', code: 'BGM' },
+  { label: 'Hubballi', code: 'UBL' },
+  { label: 'Mumbai', code: 'LTT' },
+  { label: 'Pune', code: 'PUNE' },
+  { label: 'Bengaluru', code: 'SBC' },
+  { label: 'Delhi', code: 'NZM' },
+]

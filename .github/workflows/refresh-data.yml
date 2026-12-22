@@ -1,0 +1,42 @@
+name: Refresh RailGate data
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Monthly on the 1st at 03:17 UTC (08:47 IST)
+    - cron: '17 3 1 * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-railgate-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: Refresh timetable snapshot (if newer)
+        run: npm run data:refresh
+      - name: Rebuild nationwide gate index from OSM + curated gates
+        run: npm run gates:ingest -- --refresh
+      - run: npm test
+      - run: npm run build
+      - name: Commit data changes when present
+        run: |
+          git config user.name "railgate-bot"
+          git config user.email "railgate-bot@users.noreply.github.com"
+          git add public/data/snapshot.json public/data/services.bin public/data/alignments.bin public/data/gates
+          if git diff --cached --quiet; then
+            echo "No data changes."
+          else
+            git commit -m "chore: refresh rail data and gate index"
+            git push
+          fi

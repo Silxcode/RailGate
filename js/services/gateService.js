@@ -1,189 +1,227 @@
-/**
- * Service to manage railway gate data
- */
-import { supabase } from './supabase.js';
+import { CURATED_GATES } from '../data/gates.js'
+import { getSupabase, isConfigured } from './supabase.js'
 
-const GateService = {
-    // Cache for gates data
-    _gatesCache: new Map(),
-    railwayTracks: [], // Keep this from original
+const LOCAL_GATES_KEY = 'railgate_custom_gates_v1'
 
-    async fetchGatesNearStation(station) {
-        if (!station || !station.lat || !station.lng) {
-            console.error('Invalid station data for gate fetch');
-            return [];
+const distanceMeters = (aLat, aLng, bLat, bLng) => {
+  const R = 6371000
+  const dLat = ((bLat - aLat) * Math.PI) / 180
+  const dLng = ((bLng - aLng) * Math.PI) / 180
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((aLat * Math.PI) / 180) *
+      Math.cos((bLat * Math.PI) / 180) *
+      Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s))
+}
+
+function readJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
+}
+
+const slugifyState = (text) =>
+  String(text || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+
+export const GateService = {
+  lastIndexFailed: false,
+  _manifest: null,
+  _manifestPromise: null,
+  _stateCache: new Map(),
+  _statePromises: new Map(),
+  _loadedGates: [],
+
+  async init() {
+    await this._loadManifest()
+    return this
+  },
+
+  async _loadManifest() {
+    if (this._manifest) return this._manifest
+    if (this._manifestPromise) return this._manifestPromise
+    this._manifestPromise = (async () => {
+      try {
+        const response = await fetch('/data/gates/manifest.json', { cache: 'default' })
+        if (!response.ok) throw Error('HTTP ' + response.status)
+        const data = await response.json()
+        this._manifest = data
+        this.lastIndexFailed = false
+        return data
+      } catch {
+        this.lastIndexFailed = true
+        this._manifest = null
+        return null
+      } finally {
+        this._manifestPromise = null
+      }
+    })()
+    return this._manifestPromise
+  },
+
+  async _loadState(slug) {
+    if (!slug) return []
+    if (this._stateCache.has(slug)) return this._stateCache.get(slug)
+    if (this._statePromises.has(slug)) return this._statePromises.get(slug)
+    const promise = (async () => {
+      try {
+        const response = await fetch(`/data/gates/${slug}.json`, { cache: 'default' })
+        if (!response.ok) throw Error('HTTP ' + response.status)
+        const data = await response.json()
+        const gates = Array.isArray(data.gates) ? data.gates : []
+        this._stateCache.set(slug, gates)
+        const known = new Set(this._loadedGates.map((g) => g.id))
+        for (const gate of gates) {
+          if (!known.has(gate.id)) {
+            known.add(gate.id)
+            this._loadedGates.push(gate)
+          }
         }
+        this.lastIndexFailed = false
+        return gates
+      } catch {
+        this.lastIndexFailed = true
+        return []
+      } finally {
+        this._statePromises.delete(slug)
+      }
+    })()
+    this._statePromises.set(slug, promise)
+    return promise
+  },
 
-        const cacheKey = 'gates_' + station.code;
+  async fetchGatesNearStation(station) {
+    if (!station || !Number.isFinite(station.lat) || !Number.isFinite(station.lng)) return []
 
-        // 1. Try Cache
-        // Assuming CacheService is available globally or imported elsewhere
-        // For now, using the original GateService's cache methods
-        const cached = this.getFromCache(cacheKey);
-        if (cached) {
-            console.log(`Using cached gates for ${station.name}`);
-            this.railwayTracks = cached.tracks || []; // Update tracks from cache
-            return cached.gates;
-        }
+    this.lastIndexFailed = false
+    const manifest = await this._loadManifest()
+    const slug =
+      manifest?.stationStates?.[station.code] || slugifyState(station.state || '') || ''
+    const stateGates = slug ? await this._loadState(slug) : []
+    const indexed = stateGates.filter((g) => g.stationCode === station.code)
+    // Fallback seed only when the generated index cannot be read.
+    const fallback = this.lastIndexFailed
+      ? CURATED_GATES.filter((g) => g.stationCode === station.code)
+      : []
+    const local = readJson(LOCAL_GATES_KEY, []).filter((g) => g.stationCode === station.code)
+    const remote = isConfigured ? await this._fetchSupabase(station.code) : []
 
-        // 2. Fetch from OSM and Supabase in parallel
-        console.log(`Fetching gates for ${station.name} from APIs...`);
-
-        try {
-            // Renamed fetchFromOSM to fetchFromOverpass as per new logic
-            const [osmGates, supabaseGates] = await Promise.all([
-                this.fetchFromOSM(station), // Pass station object
-                this.fetchFromSupabase(station.code)
-            ]);
-
-            // 3. Merge results and auto-assign gate sides using GPS
-            let allGates = [...osmGates, ...supabaseGates];
-
-            // Auto-detect gate side if GPSUtils is available
-            if (typeof GPSUtils !== 'undefined') {
-                allGates = allGates.map(gate => {
-                    const analysis = GPSUtils.analyzeGatePosition(station, gate);
-                    return {
-                        ...gate,
-                        side: analysis.side,
-                        bearing: analysis.bearing,
-                        direction: analysis.direction,
-                        distanceMeters: analysis.distanceMeters
-                    };
-                });
-                console.log(`📍 Auto-assigned gate sides based on GPS`);
-            }
-
-            console.log(`Total gates: ${allGates.length} (${osmGates.length} OSM + ${supabaseGates.length} crowd)`);
-
-            // 4. Save to Cache
-            if (allGates.length > 0) {
-                this.saveToCache(cacheKey, { gates: allGates, tracks: this.railwayTracks });
-            }
-
-            return allGates;
-
-        } catch (error) {
-            console.error('Error fetching gates:', error);
-            // Fallback
-            return this.getFallbackGates(station.code);
-        }
-    },
-
-    async fetchFromSupabase(stationCode) {
-        try {
-            const { data, error } = await supabase
-                .from('gates')
-                .select('*')
-                .eq('station_code', stationCode)
-                .eq('status', 'approved');
-
-            if (error) throw error;
-
-            // Transform to match app format if needed
-            return data.map(g => ({
-                id: g.id,
-                name: g.name,
-                lat: g.lat,
-                lng: g.lng,
-                type: 'crossing',
-                source: 'crowd'
-            }));
-        } catch (err) {
-            console.warn('Supabase fetch failed:', err.message);
-            return [];
-        }
-    },
-
-    async fetchFromOSM(station) {
-        const radius = 5000;
-        const query = `
-            [out:json][timeout:25];
-            (
-              node["railway"="level_crossing"](around:${radius}, ${station.lat}, ${station.lng});
-              way["railway"="rail"](around:${radius}, ${station.lat}, ${station.lng});
-            );
-            out geom;
-        `;
-
-        try {
-            const response = await fetch('https://overpass-api.de/api/interpreter', {
-                method: 'POST',
-                body: 'data=' + encodeURIComponent(query)
-            });
-
-            if (!response.ok) throw new Error('OSM fetch failed');
-
-            const data = await response.json();
-            const gates = data.elements.filter(el => el.type === 'node');
-            const tracks = data.elements.filter(el => el.type === 'way');
-
-            this.railwayTracks = tracks;
-
-            return gates.map((gate, i) => ({
-                id: `osm_${gate.id}`,
-                name: gate.tags?.name || `Gate #${i + 1}`,
-                lat: gate.lat,
-                lng: gate.lon,
-                source: 'osm',
-                stationCode: station.code
-            }));
-        } catch (error) {
-            console.error('OSM fetch failed:', error);
-            return [];
-        }
-    },
-
-    getFallbackGates(stationCode) {
-        // Belagavi gates
-        const fallbackData = {
-            BGM: [
-                { id: 'bgm_1', name: 'Hindwadi Railway Crossing', lat: 15.8652, lng: 74.5089 },
-                { id: 'bgm_2', name: 'Tilakwadi Gate', lat: 15.8523, lng: 74.4912 },
-                { id: 'bgm_3', name: 'Second Railway Gate', lat: 15.8497, lng: 74.5134 },
-                { id: 'bgm_4', name: 'Camp Area Crossing', lat: 15.8389, lng: 74.5023 },
-                { id: 'bgm_5', name: 'Udyamnagar Gate', lat: 15.8612, lng: 74.4856 }
-            ],
-            UBL: [
-                { id: 'ubl_1', name: 'Gokul Road Crossing', lat: 15.3647, lng: 75.1239 },
-                { id: 'ubl_2', name: 'Unkal Lake Gate', lat: 15.3523, lng: 75.1402 }
-            ]
-        };
-
-        const gates = fallbackData[stationCode] || [];
-        return gates.map(g => ({ ...g, source: 'fallback', stationCode }));
-    },
-
-    isPointNearTrack(lat, lng, threshold = 0.0003) {
-        if (this.railwayTracks.length === 0) return true;
-
-        return this.railwayTracks.some(track => {
-            if (!track.geometry) return false;
-            return track.geometry.some(point => {
-                const dist = Math.sqrt(Math.pow(point.lat - lat, 2) + Math.pow(point.lon - lng, 2));
-                return dist < threshold;
-            });
-        });
-    },
-
-    getFromCache(key) {
-        try {
-            const cached = localStorage.getItem(key);
-            if (!cached) return null;
-            const { data, timestamp } = JSON.parse(cached);
-            if (Date.now() - timestamp < 24 * 60 * 60 * 1000) return data;
-            localStorage.removeItem(key);
-        } catch { }
-        return null;
-    },
-
-    saveToCache(key, data) {
-        try {
-            localStorage.setItem(key, JSON.stringify({ data, timestamp: Date.now() }));
-        } catch (err) {
-            console.warn('Cache failed:', err);
-        }
+    const merged = []
+    for (const gate of [...indexed, ...fallback, ...local, ...remote]) {
+      const duplicate = merged.some(
+        (other) => distanceMeters(other.lat, other.lng, gate.lat, gate.lng) < 40,
+      )
+      if (!duplicate) merged.push(gate)
     }
-};
 
-window.GateService = GateService;
+    return merged
+      .map((gate) => ({
+        ...gate,
+        distanceMeters:
+          gate.stationDistanceMeters ??
+          Math.round(distanceMeters(station.lat, station.lng, gate.lat, gate.lng)),
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.source === 'curated') - Number(a.source === 'curated') ||
+          a.distanceMeters - b.distanceMeters,
+      )
+  },
+
+  async _fetchSupabase(stationCode) {
+    const client = await getSupabase()
+    if (!client) return []
+    try {
+      const { data, error } = await client
+        .from('gates')
+        .select('*')
+        .eq('station_code', stationCode)
+        .eq('status', 'approved')
+      if (error) throw error
+      return (data || []).map((g) => ({
+        id: g.id,
+        name: g.name,
+        lat: g.lat,
+        lng: g.lng,
+        stationCode,
+        locality: 'Community submitted',
+        source: 'community',
+      }))
+    } catch {
+      return []
+    }
+  },
+
+  addLocalGate({ name, lat, lng, stationCode, locality = 'Community submitted' }) {
+    const gate = {
+      id: `local_${Date.now().toString(36)}`,
+      name: name.trim(),
+      lat,
+      lng,
+      stationCode,
+      locality,
+      source: 'local',
+    }
+    const all = readJson(LOCAL_GATES_KEY, [])
+    all.push(gate)
+    writeJson(LOCAL_GATES_KEY, all.slice(-100))
+    return gate
+  },
+
+  getAllCurated() {
+    return CURATED_GATES.slice()
+  },
+
+  getAllLocal() {
+    return readJson(LOCAL_GATES_KEY, [])
+  },
+
+  searchGates(query, limit = 4) {
+    const q = String(query || '')
+      .trim()
+      .toLowerCase()
+    if (q.length < 2) return []
+    const seed = this.lastIndexFailed || !this._manifest ? CURATED_GATES : []
+    const all = [...this._loadedGates, ...seed, ...this.getAllLocal()]
+    const seen = new Set()
+    const hits = []
+    for (const g of all) {
+      if (seen.has(g.id)) continue
+      const hay = [
+        g.id,
+        g.name,
+        g.stationCode,
+        g.stationName || '',
+        g.locality || '',
+        g.stateSlug || '',
+        g.stationState || '',
+        ...(g.aliases || []),
+      ]
+        .join(' ')
+        .toLowerCase()
+      if (!hay.includes(q)) continue
+      seen.add(g.id)
+      hits.push(g)
+      if (hits.length >= limit) break
+    }
+    return hits
+  },
+
+  distanceMeters,
+}
